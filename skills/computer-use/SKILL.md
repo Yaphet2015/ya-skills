@@ -1,11 +1,11 @@
 ---
 name: computer-use
-description: Inspect browser and Electron UI through DOM/CDP first; use native macOS AX for dialogs and controls outside the page while respecting shared desktop input.
+description: Inspect and operate browser and Electron pages via DOM/CDP first. Use macOS AX or Windows UI Automation for native windows, controls, and dialogs.
 ---
 
 # Computer-use
 
-Use this skill when a task needs a browser page or a visible macOS app.
+Use this skill when a task needs a browser page or a native app on macOS or Windows.
 Default to code mode for multi-step work: inspect once, execute the next
 coherent segment locally, and return the result needed for the next decision.
 
@@ -28,10 +28,13 @@ Choose the execution surface for the target:
   `act` when only one action is needed. Read the
   [native exec example](references/native-orchestration.md#prefer-exec-for-multi-step-flows)
   before writing the first native flow.
+- Native Windows: use `winapp ui` on the Windows host that owns the target
+  desktop. Run ordered commands in one local PowerShell segment when possible.
+  Follow the [Windows path](#native-windows-path).
 
 Execute UI actions in order; do not parallelize input on the same target.
-Check each result before dependent actions. Read fresh DOM/AX state inside
-the code when needed to resolve a selector, renew a token, or check an
+Check each result before dependent actions. Read fresh DOM or accessibility
+state inside the code to resolve a selector, renew a token, or check an
 expected condition. Keep output to a compact result, relevant receipts, and
 the state needed for the next decision; avoid logging every intermediate tree.
 
@@ -45,12 +48,12 @@ Do not guess later coordinates or hide failures to keep a segment running.
 When the user is working on the same desktop, keep their focus, pointer, and
 keyboard available. A separate app profile does not isolate desktop input;
 a `background` delivery label is not proof of non-interference. Prefer CDP
-and direct AX actions over synthetic keys or pointer events.
+and direct accessibility actions (AX on macOS, UIA on Windows).
 
 Do not escalate to foreground activation, global input, or AppleScript
 `frontmost=true` to rescue a failing background test while the user is using
-the desktop. Continue independent CDP/AX checks and record the affected
-subcheck as blocked. Run input-dependent cases on an available isolated
+the desktop. Continue independent CDP and accessibility checks and record the
+affected subcheck as blocked. Run input-dependent cases on an available isolated
 login desktop or test machine, or within a foreground workflow the user has
 already chosen. Do not create a new environment or interrupt the user merely
 to keep a test running.
@@ -79,10 +82,7 @@ not reachable through DOM/CDP, the task is about a native window, or the
 browser renders the relevant state only in a canvas or native chooser.
 
 For the helper's exact output and file-input rules, read
-[references/browser-cdp.md](references/browser-cdp.md). For native response
-shapes, key syntax, bounded orchestration, and visual delegation, read
-[references/native-orchestration.md](references/native-orchestration.md) when
-that mode is needed.
+[references/browser-cdp.md](references/browser-cdp.md).
 
 ## Native macOS path
 
@@ -123,6 +123,7 @@ coordinates back to the parent image before acting. Images default to at most
 1280 px on the long side and 1,000,000 pixels; small images keep their size. A
 stale, degraded, ambiguous, or expired observation is a reason to observe
 again, not to guess or activate the window.
+Image size flags do not increase AX tree completeness.
 
 For `--activate` and foreground ownership, follow the shared desktop rule
 above and the [native reference](references/native-orchestration.md#foreground-ownership).
@@ -133,15 +134,21 @@ cannot be proved; observe first and choose a new request id or another route.
 Follow the user's authorization for mutating work; do not add a new approval
 step to an operation the user already requested.
 
+## Native Windows path
+
+Start with `winapp ui --help` on Windows. Use `list-windows` to confirm the
+process and HWND, then `inspect -w` for fresh UIA selectors. Use `invoke`
+with an explicit UIA action or `set-value`, then verify the resulting state.
+The [Windows reference](references/windows-uia.md) covers setup, file dialogs,
+bounded waits, and screenshot and foreground behavior.
+
 ## Keep execution bounded
 
-Reuse the current persistent native session and the observation returned by
-an action while valid; do not open another session or run another full
-observation for the same known state. Continue deterministic checks and
+Reuse the current native session when the backend provides one. Reuse a
+returned observation while valid. Continue deterministic checks and
 branches in code mode; stop when interpretation or uncertain delivery
-requires a model decision. Prefer focused DOM/AX summaries; retain default image
-limits and zoom a small region before requesting a larger image. Image size
-flags do not increase AX tree completeness.
+requires a model decision. Prefer focused DOM or accessibility summaries.
+Retain default image limits and zoom or crop to the relevant region when available.
 
 If the session is unusable or closed, confirm prior operations have settled
 and cleanup has released the target before opening a fresh session to observe
@@ -153,8 +160,8 @@ new evidence, not another session, screenshot, or foreground toggle. Record
 the error and continue independent cases. Keep command duration separate
 from between-call reasoning time when investigating slowness.
 
-## Setup and limits
+## macOS setup and limits
 
-The command is macOS arm64 only and keeps screenshots under
+`yk computer-use` runs on macOS arm64 and keeps screenshots under
 `~/Library/Caches/ya-skills/computer-use/` unless `--out-dir` is supplied.
 The Cua Driver is loaded lazily by desktop paths. Use `yk computer-use <command> --help` for runtime details.

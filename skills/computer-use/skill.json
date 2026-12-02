@@ -1,6 +1,6 @@
 {
   "name": "computer-use",
-  "description": "Inspect browser and Electron UI through DOM/CDP first; use native macOS AX for dialogs and controls outside the page while respecting shared desktop input.",
+  "description": "Inspect and operate browser and Electron pages via DOM/CDP first. Use macOS AX or Windows UI Automation for native windows, controls, and dialogs.",
   "functions": [
     {"domain": "computer-use", "action": "doctor"},
     {"domain": "computer-use", "action": "apps"},

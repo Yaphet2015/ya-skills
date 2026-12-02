@@ -11,9 +11,15 @@ bun .agents/skills/computer-use/scripts/browser-cdp.mjs targets --endpoint http:
 bun .agents/skills/computer-use/scripts/browser-cdp.mjs eval --target-id TARGET_ID --expression '({title: document.title, url: location.href, text: document.body?.innerText?.slice(0, 4000) ?? ""})'
 ```
 
-Both operations have bounded time and output. The helper returns a target list or `{target,result}` and never auto-selects a tab. Use `DOM.setFileInputFiles` through the browser/CDP tool when available; use a native chooser when its native behavior is under test or no usable file-input/CDP path exists. See [references/browser-cdp.md](../skills/computer-use/references/browser-cdp.md) and [references/native-orchestration.md](../skills/computer-use/references/native-orchestration.md).
+Both operations have bounded time and output. The helper returns a target list or `{target,result}` and never auto-selects a tab. Use `DOM.setFileInputFiles` through the browser/CDP tool when available; use a native chooser when its native behavior is under test or no usable file-input/CDP path exists. The [CDP guide](../skills/computer-use/references/browser-cdp.md) includes PowerShell examples and links to both native chooser workflows.
 
-For native windows, `observe` and `act` have different response shapes: `observe` returns `{schemaVersion: 1, target, observation}` with AX data under `observation.ax.elements` and the id at `observation.id`; `act` defaults to the compatibility shape and accepts `--format observation|legacy`. Use `--key KEY --modifiers MOD[,MOD]` for shortcuts.
+## Windows native route
+
+Copy the full [`skills/computer-use`](../skills/computer-use/) directory into
+the Windows agent's skill directory. Install Microsoft WinApp CLI on that
+Windows machine, then use `winapp ui list-windows` to identify the window by
+process and HWND. Use `inspect -w` to find controls, then verify the result of
+each action through UI Automation. See the [Windows UI Automation guide](../skills/computer-use/references/windows-uia.md).
 
 ## Runtime reference
 
@@ -41,13 +47,19 @@ yk computer-use exec --session ID --file flow.js --request-id ID [--timeout-ms N
 # common flags for perceive/act: --shot, --out-dir DIR, --activate (explicit), --audit-foreground
 ```
 
+On macOS, `observe` returns `{schemaVersion: 1, target, observation}` with AX
+data under `observation.ax.elements` and the id at `observation.id`. `act`
+defaults to the compatibility shape and accepts `--format observation|legacy`.
+Use `--key KEY --modifiers MOD[,MOD]` for shortcuts.
+
 The agent-facing usage guide lives in the skill itself
 (`skills/computer-use/SKILL.md`); this page covers install/runtime facts.
 
 ## Requirements
 
-- macOS arm64, macOS 13+ (driver requirement). Other platforms fail fast
-  with `unsupported_platform`; no other `yk` command is affected.
+- The native `yk computer-use` commands require macOS arm64 and macOS 13+
+  (driver requirement). On other platforms these commands return
+  `unsupported_platform`.
 - The Cua Driver SDK (0.47.24) runs inside the `yk` Bun runtime for one-shot
   commands. The adapter explicitly sets `embedded: true` to keep the driver
   in-process and bypass installed daemons. Persistent sessions manage one private

@@ -9,10 +9,10 @@ inspection.
 
 The helper uses built-in `fetch` and `WebSocket`; it needs no npm package,
 daemon, browser launch, tab switch, frontmost change, or profile restart.
-Run it from the installed skill directory (adjust the path for `.claude`):
+From the installed `computer-use` directory, run it with Bun or Node.js 22+.
 
 ```sh
-bun .agents/skills/computer-use/scripts/browser-cdp.mjs targets \
+bun ./scripts/browser-cdp.mjs targets \
   --endpoint http://127.0.0.1:9222
 ```
 
@@ -24,10 +24,18 @@ is gone, discover again.
 Evaluate only against that explicit id:
 
 ```sh
-bun .agents/skills/computer-use/scripts/browser-cdp.mjs eval \
+bun ./scripts/browser-cdp.mjs eval \
   --endpoint http://127.0.0.1:9222 \
   --target-id TARGET_ID \
   --expression '({title: document.title, url: location.href, text: document.body?.innerText?.slice(0, 4000) ?? ""})'
+```
+
+In Windows PowerShell, set `$targetId` from `targets` before running `eval`.
+Use the endpoint already exposed by the target.
+
+```powershell
+node .\scripts\browser-cdp.mjs targets --endpoint http://127.0.0.1:9222
+node .\scripts\browser-cdp.mjs eval --endpoint http://127.0.0.1:9222 --target-id $targetId --expression '({title: document.title, url: location.href, text: document.body?.innerText?.slice(0, 4000) ?? String()})'
 ```
 
 The result is `{target, result}`. `Runtime.evaluate` uses
@@ -78,8 +86,8 @@ Ask the page for the smallest state that answers the question:
   validation state;
 - a short list of matching nodes with stable attributes.
 
-Once this answers the page question, stop taking screenshots and stop using
-native AX for the same DOM fact. Use native computer-use only for an actual
+Once this answers the page question, stop taking screenshots and repeating
+the check through native accessibility. Use native computer-use for an actual
 native window, an inaccessible/canvas-only surface, or a browser chooser whose
 native behavior is the subject of the test.
 
@@ -97,9 +105,10 @@ cannot populate it. Do not inject application state or call internal IPC as a
 substitute for UI proof. If a test uses a dialog-result fixture, label that
 coverage separately from a real native chooser journey.
 
-A visible chooser is not a reason to switch the entire page flow to
-screenshots or AppleScript. Handle only the native segment through AX under
-the entrypoint's shared desktop input rule, then return to the same CDP page.
+A visible chooser is a native segment. Handle it with
+[macOS AX](native-orchestration.md#native-file-chooser-targets) or
+[Windows UIA](windows-uia.md#native-file-dialogs) under the shared desktop
+input rule, then return to the same CDP page.
 If that segment is blocked, continue independent page checks without
 claiming the chooser-dependent cases passed.
 
@@ -110,7 +119,8 @@ Classify a failed CDP request before changing routes:
 - endpoint unavailable or target missing: discover again and resolve by the task URL or title; ask only when the match is
   ambiguous;
 - DOM result incomplete because the content is a canvas, shadow boundary, or
-  native child window: use AX or a fresh image observation for that region;
+  native child window: use native accessibility or a fresh image observation
+  for that region;
 - page navigation changes the target: list targets and bind the new id;
 - timeout or output limit: reduce the expression and returned fields first.
 
