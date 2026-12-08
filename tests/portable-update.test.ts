@@ -47,11 +47,11 @@ test.skipIf(!runReleaseTests)("standalone update verifies the archive before act
     fetch(request) {
       const path = new URL(request.url).pathname;
       requests.push(path);
-      if (path === "/latest") return Response.json({
-        tag_name: `v${packageJson.version}`,
-        assets: [{ name: asset, size: archive.size, digest: `sha256:${corrupt ? "0".repeat(64) : verifiedDigest}` }],
-      });
-      if (path === `/Yaphet2015/ya-skills/releases/download/v${packageJson.version}/${asset}`) return new Response(archive);
+      const releases = "/Yaphet2015/ya-skills/releases";
+      if (path === `${releases}/latest`) return Response.redirect(new URL(`${releases}/tag/v${packageJson.version}`, request.url));
+      const download = `${releases}/download/v${packageJson.version}/${asset}`;
+      if (path === `${download}.sha256`) return new Response(`${corrupt ? "0".repeat(64) : verifiedDigest}  ${asset}\n`);
+      if (path === download) return new Response(archive);
       return new Response(null, { status: 404 });
     },
   });
@@ -64,7 +64,7 @@ test.skipIf(!runReleaseTests)("standalone update verifies the archive before act
       "build", "--compile", `--target=${target.bunTarget}`, "--compile-autoload-package-json",
       "--define", "YA_SKILLS_COMPILED=true", "--external", "@trycua/cua-driver",
       "--define", `YA_SKILLS_BUILD_VERSION=${JSON.stringify(oldVersion)}`,
-      ...(server ? ["--define", `YA_SKILLS_TEST_RELEASE_API=${JSON.stringify(new URL("/latest", server.url).href)}`] : []),
+      ...(server ? ["--define", `YA_SKILLS_TEST_RELEASE_ORIGIN=${JSON.stringify(server.url.origin)}`] : []),
       "--outfile", launcher, "packages/cli/src/cli.ts",
     ], process.cwd());
     if (build.code !== 0) throw new Error(build.stdout + build.stderr);

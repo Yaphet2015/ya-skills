@@ -117,7 +117,7 @@ yk pbench capture --source codex --session-id SESSION --yes
 
 从 [GitHub Releases](https://github.com/Yaphet2015/ya-skills/releases/latest) 下载对应平台的压缩包，完整解压到可写目录，再把该目录加入 `PATH`。Windows 的可执行文件是 `yk.exe`。
 
-运行 `yk update` 会下载匹配的最新版，核对 GitHub 提供的 SHA-256 和二进制版本后再启用。更新后继续使用原目录里的命令。第一次使用自更新时，从独立安装包装起。
+运行 `yk update` 会下载匹配的最新版，核对发布包的 SHA-256 和二进制版本后再启用。更新后继续使用原目录里的命令。第一次使用自更新时，从独立安装包装起。
 
 ### Homebrew（macOS arm64）
 

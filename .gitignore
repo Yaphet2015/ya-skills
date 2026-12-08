@@ -7,3 +7,4 @@ SPEC/
 __pycache__/
 *.py[cod]
 ya-skills-v*-macos-arm64.tar.gz*
+ya-skills-v*-windows-x64.tar.gz*

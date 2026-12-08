@@ -153,7 +153,7 @@ yk pbench capture --source codex --session-id SESSION --yes
 
 Download the archive for your platform from [GitHub Releases](https://github.com/Yaphet2015/ya-skills/releases/latest). Extract the entire archive into a writable folder and add that folder to `PATH`. On Windows the executable is `yk.exe`.
 
-Run `yk update` to download the latest matching archive. It checks GitHub's SHA-256 digest and the executable version before activating the package. Keep the original folder on `PATH` after updating. To start using self-updates, install from a standalone archive.
+Run `yk update` to download the latest matching archive. It verifies the published SHA-256 checksum and the executable version before activating the package. Keep the original folder on `PATH` after updating. To start using self-updates, install from a standalone archive.
 
 ### Homebrew (macOS arm64)
 

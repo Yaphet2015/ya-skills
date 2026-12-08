@@ -25,7 +25,7 @@ import packageJson from "../../../package.json" with { type: "json" };
 
 // Compile-time overrides used by the release tests for an older bootstrap.
 declare const YA_SKILLS_BUILD_VERSION: string | undefined;
-declare const YA_SKILLS_TEST_RELEASE_API: string | undefined;
+declare const YA_SKILLS_TEST_RELEASE_ORIGIN: string | undefined;
 declare const YA_SKILLS_COMPILED: boolean | undefined;
 const version = typeof YA_SKILLS_BUILD_VERSION === "string" ? YA_SKILLS_BUILD_VERSION : packageJson.version;
 const compiled = typeof YA_SKILLS_COMPILED === "boolean" && YA_SKILLS_COMPILED;
@@ -86,8 +86,8 @@ async function main(argv: string[]) {
     if (!installation) {
       throw new Error("yk update requires a standalone package from https://github.com/Yaphet2015/ya-skills/releases");
     }
-    const api = typeof YA_SKILLS_TEST_RELEASE_API === "string" ? YA_SKILLS_TEST_RELEASE_API : undefined;
-    const updated = await updatePortableRelease(installation, api);
+    const origin = typeof YA_SKILLS_TEST_RELEASE_ORIGIN === "string" ? YA_SKILLS_TEST_RELEASE_ORIGIN : undefined;
+    const updated = await updatePortableRelease(installation, origin);
     console.log(updated ? `Updated yk from ${version} to ${updated}.` : `yk ${version} is up to date.`);
     return;
   }

@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 
 const exec = promisify(execFile);
 const REPO = "Yaphet2015/ya-skills";
-const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+const RELEASE_HOST = "https://github.com";
 const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const MANIFEST = "yk-release.json";
 const VERSIONS = ".yk-versions";
@@ -104,20 +104,32 @@ export function runActiveRelease(executable: string, args: string[]): number {
   return child.status ?? (child.signal === "SIGINT" ? 130 : 1);
 }
 
-interface ReleaseAsset {
-  name?: unknown;
-  size?: unknown;
-  digest?: unknown;
+async function latestVersion(base: URL): Promise<string> {
+  // GitHub's web redirect identifies the latest stable tag without anonymous REST API quotas.
+  const response = await fetch(new URL("latest", base), { redirect: "manual", signal: AbortSignal.timeout(20_000) });
+  const location = response.headers.get("location");
+  if (response.status !== 302 || !location) {
+    throw new Error(`GitHub Releases lookup failed (HTTP ${response.status})`);
+  }
+  const tag = new URL(location, base);
+  const prefix = `${base.pathname}tag/v`;
+  const version = tag.pathname.slice(prefix.length);
+  if (tag.origin !== base.origin || !tag.pathname.startsWith(prefix) || !VERSION_RE.test(version)) {
+    throw new Error("GitHub did not redirect to a stable yk release");
+  }
+  return version;
 }
 
-async function verifiedArchive(url: string, asset: ReleaseAsset, file: string): Promise<void> {
-  const { size, digest } = asset;
-  if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 1 || size > MAX_ARCHIVE_BYTES ||
-      typeof digest !== "string" || !/^sha256:[a-f0-9]{64}$/i.test(digest)) {
-    throw new Error("GitHub did not provide a valid release size and SHA-256 digest");
-  }
+async function archiveDigest(url: URL, name: string): Promise<string> {
+  const response = await fetch(`${url.href}.sha256`, { signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`Release checksum for ${name} is unavailable (HTTP ${response.status})`);
+  const match = /^([a-f0-9]{64})[ \t]+\*?([^\r\n]+)$/i.exec((await response.text()).trim());
+  if (!match || match[2] !== name) throw new Error("Invalid SHA-256 checksum file for this release package");
+  return match[1]!.toLowerCase();
+}
+
+async function verifiedArchive(url: URL, digest: string, file: string): Promise<void> {
   const signal = AbortSignal.timeout(180_000);
-  const expectedBytes = size;
   const response = await fetch(url, { signal });
   if (!response.ok || !response.body) throw new Error(`Release download failed (HTTP ${response.status})`);
   const hash = createHash("sha256");
@@ -125,42 +137,31 @@ async function verifiedArchive(url: string, asset: ReleaseAsset, file: string): 
   async function* checked(stream: AsyncIterable<Uint8Array>) {
     for await (const chunk of stream) {
       length += chunk.byteLength;
-      if (length > expectedBytes) throw new Error("Release download exceeded its advertised size");
+      if (length > MAX_ARCHIVE_BYTES) throw new Error("Release download exceeded the maximum package size");
       hash.update(chunk);
       yield chunk;
     }
   }
   await pipeline(checked(response.body), createWriteStream(file, { flags: "wx" }), { signal });
-  if (length !== size || `sha256:${hash.digest("hex")}` !== digest.toLowerCase()) {
-    throw new Error("Release SHA-256 or size verification failed");
+  if (hash.digest("hex") !== digest) {
+    throw new Error("Release SHA-256 verification failed");
   }
 }
 
-export async function updatePortableRelease(install: PortableInstall, testApi?: string): Promise<string | undefined> {
-  const response = await fetch(testApi ?? RELEASE_API, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "ya-skills-yk" },
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) throw new Error(`GitHub Releases lookup failed (HTTP ${response.status})`);
-  const release = await response.json() as { tag_name?: unknown; assets?: ReleaseAsset[]; draft?: boolean; prerelease?: boolean };
-  const tag = release?.tag_name;
-  if (release?.draft || release?.prerelease || typeof tag !== "string" || !tag.startsWith("v") || !VERSION_RE.test(tag.slice(1))) {
-    throw new Error("GitHub did not return a stable yk release");
-  }
-  const version = tag.slice(1);
+export async function updatePortableRelease(install: PortableInstall, testOrigin?: string): Promise<string | undefined> {
+  const base = new URL(`/${REPO}/releases/`, testOrigin ?? RELEASE_HOST);
+  const version = await latestVersion(base);
   if (compareVersions(version, install.version) <= 0) return undefined;
   const name = releaseArchive(version, install.target);
-  const asset = Array.isArray(release.assets) ? release.assets.find((candidate) => candidate?.name === name) : undefined;
-  if (!asset) throw new Error(`Release ${tag} has no package for ${install.target.id}`);
-
-  const url = new URL(`/${REPO}/releases/download/${tag}/${name}`, testApi ?? "https://github.com").href;
+  const url = new URL(`download/v${version}/${name}`, base);
+  const digest = await archiveDigest(url, name);
   const versions = join(install.root, VERSIONS);
   await mkdir(versions, { recursive: true });
   // Stage on the same filesystem as the version directory so activation is atomic.
   const stage = await mkdtemp(join(versions, ".download-"));
   try {
     const archive = join(stage, name);
-    await verifiedArchive(url, asset, archive);
+    await verifiedArchive(url, digest, archive);
     const extracted = join(stage, "package");
     await mkdir(extracted);
     const tar = install.target.id === "windows-x64"
