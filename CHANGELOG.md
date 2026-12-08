@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.0](https://github.com/Yaphet2015/ya-skills/compare/v2.7.0...v2.8.0) (2026-12-08)
+
+
+### Features
+
+* **computer-use:** improve screenshot binding and batch execution ([92b1dc3](https://github.com/Yaphet2015/ya-skills/commit/92b1dc3b58b7c972f957c3854012f20845ffdda2))
+
 ## [0.26.2](https://github.com/Yaphet2015/ya-skills/compare/v0.26.1...v0.26.2) (2026-09-28)
 
 
