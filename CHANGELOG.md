@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.1](https://github.com/Yaphet2015/ya-skills/compare/v2.9.0...v2.9.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **update:** avoid anonymous GitHub API rate limits ([d3112e6](https://github.com/Yaphet2015/ya-skills/commit/d3112e694c1c4b7a2dc121757d0878af95035903))
+
 ## [0.26.2](https://github.com/Yaphet2015/ya-skills/compare/v0.26.1...v0.26.2) (2026-09-28)
 
 
