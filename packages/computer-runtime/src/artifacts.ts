@@ -1,7 +1,7 @@
 // Evidence artifacts: user cache by default, explicit override, unique names,
 // private permissions. Never the install dir or the project.
 
-import { chmodSync, copyFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -42,8 +42,7 @@ export function ensurePrivateFile(file: string): void {
   }
 }
 
-// Screenshots are secrets-by-default: written once, user-only (0600).
-export function saveScreenshot(dir: string, base64: string): string {
+function decodeScreenshot(base64: string): Buffer {
   if (typeof base64 !== "string" || base64.trim() === "") {
     throw new Error("screenshot data is empty");
   }
@@ -56,32 +55,37 @@ export function saveScreenshot(dir: string, base64: string): string {
   } catch (error) {
     throw new Error(`screenshot data is not valid base64: ${error instanceof Error ? error.message : String(error)}`);
   }
-  if (data.length === 0) throw new Error("screenshot data decoded to an empty file");
+  if (data.length === 0) throw new Error("screenshot data decoded to no bytes");
+  return data;
+}
+
+// Screenshots are secrets-by-default: written once, user-only (0600).
+function writeScreenshot(dir: string, data: Buffer): string {
   const file = artifactPath(dir, "cu.png");
   writeFileSync(file, data, { mode: 0o600 });
   ensurePrivateFile(file);
   return file;
 }
 
-export function persistObservationImage(raw: NativeObservationLike, artifactsDir?: string): string | undefined {
+export function saveScreenshot(dir: string, base64: string): string {
+  return writeScreenshot(dir, decodeScreenshot(base64));
+}
+
+export function readObservationImage(raw: NativeObservationLike): Buffer | undefined {
   const base64 = raw.images?.[0]?.dataBase64;
+  if (typeof base64 === "string" && base64.length > 0) return decodeScreenshot(base64);
+  const source = raw.screenshotFilePath;
+  if (typeof source !== "string" || source.length === 0) return undefined;
+  if (!statSync(source).isFile()) throw new Error("screenshot source is not a regular file");
+  const data = readFileSync(source);
+  if (data.length === 0) throw new Error("screenshot source is empty");
+  return data;
+}
+
+export function persistObservationImage(raw: NativeObservationLike, artifactsDir?: string): string | undefined {
   try {
-    if (typeof base64 === "string" && base64.length > 0) {
-      return saveScreenshot(ensureOutDir(artifactsDir), base64);
-    }
-    const source = raw.screenshotFilePath;
-    if (typeof source === "string" && source.length > 0) {
-      const stats = statSync(source);
-      if (!stats.isFile() || stats.size <= 0) throw new Error(`screenshot file is empty or not a regular file: ${source}`);
-      const destination = artifactPath(ensureOutDir(artifactsDir), "cu.png");
-      copyFileSync(source, destination);
-      // copyFileSync does not honor a mode argument and may inherit a
-      // permissive source mode. Enforce the artifact contract on the actual
-      // destination and let chmod/stat failures escape loudly.
-      ensurePrivateFile(destination);
-      return destination;
-    }
-    return undefined;
+    const data = readObservationImage(raw);
+    return data === undefined ? undefined : writeScreenshot(ensureOutDir(artifactsDir), data);
   } catch (error) {
     // Fail loud: the screenshot bytes exist but the evidence artifact does
     // not. A "usable" image channel without a persisted file would be a

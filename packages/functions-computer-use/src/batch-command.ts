@@ -9,10 +9,9 @@ import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import {
   canonicalRequestHash,
-  ComputerError,
   DEFAULT_BATCH_TIMEOUT_MS,
   createRequestLedger,
-  executeBatchSequence,
+  executeRequest,
   createAutoLeases,
   createRequestJournal,
   type RequestEventType,
@@ -188,8 +187,9 @@ export function batchCommand(
     try {
       const win = selectWindow(await session.computer.windows(request.pid), request.windowId);
       target = { pid: request.pid, windowId: win.windowId };
-      const { status, steps } = await executeBatchSequence(batchRequest, {
-        mode: "standalone",
+      result = await executeRequest({
+        profile: "standalone",
+        request: batchRequest,
         deadlineAt,
         boundary: () => Date.now() >= deadlineAt
           ? { code: "batch_deadline", message: "batch timeout budget exhausted before dispatch" }
@@ -219,64 +219,17 @@ export function batchCommand(
             }
           } satisfies StepExecutionResult;
         },
-        started: (index, kind) => appendEvent("action_started", { index, kind }),
-        recorded: async (receipt) => {
+        actionStarted: (index, kind) => appendEvent("action_started", { index, kind }),
+        actionFinished: async (receipt) => {
           await appendEvent("action_finished", {
             index: receipt.index, kind: receipt.kind, outcome: receipt.status,
             ...(receipt.error !== undefined ? { error: receipt.error } : {}),
             ...(receipt.result !== undefined ? { result: receipt.result } : {})
           });
           finished.add(receipt.index);
-        }
+        },
+        observe: (options, context) => session.computer.observe(target!, options, context)
       });
-      if (status === "completed" && batchRequest.observe !== undefined) {
-        const finalRemaining = deadlineAt - Date.now();
-        if (finalRemaining <= 0) {
-          result = {
-            status: "interrupted",
-            steps,
-            observationError: {
-              code: "batch_deadline",
-              message: "batch timeout budget exhausted before final observation"
-            }
-          };
-        } else {
-          try {
-            // SessionOptions carries the same absolute deadline, so this read
-            // cannot restart the budget after the last action. Re-check after
-            // it resolves too: a native observer may return a successful frame
-            // only after the absolute command budget has expired.
-            const observation = await session.computer.observe(target, batchRequest.observe);
-            if (Date.now() >= deadlineAt) {
-              result = {
-                status: "interrupted",
-                steps,
-                observationError: {
-                  code: "batch_deadline",
-                  message: "batch timeout budget exhausted during final observation"
-                }
-              };
-            } else {
-              result = { status, steps, observation };
-            }
-          } catch (error) {
-            const interrupted =
-              Date.now() >= deadlineAt ||
-              (error instanceof ComputerError &&
-                (error.code === "command_timeout" || error.code === "aborted" || error.code === "request_cancelled"));
-            result = {
-              status: interrupted ? "interrupted" : status,
-              steps,
-              observationError: {
-                code: error instanceof ComputerError ? error.code : "final_observe_failed",
-                message: error instanceof Error ? error.message : String(error)
-              }
-            };
-          }
-        }
-      } else {
-        result = { status, steps };
-      }
       await appendEvent("request_finished", {
         status: result.status,
         result: JSON.parse(stringifyJson(result))

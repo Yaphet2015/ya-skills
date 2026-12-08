@@ -1,16 +1,15 @@
-// Real Cua backend: SDK input construction, background delivery, degraded
-// detection, wake-once AX exposure. This is the only place that knows the
-// driver's concrete API shapes.
+// Real Cua backend: SDK input construction, background delivery, and
+// observation decoding. This is the only place that knows the driver's
+// concrete API shapes.
 
-import { spawnSync } from "node:child_process";
 import type {
   AppRef,
   Backend,
+  NativeClickPoint,
   NativeInputAddress,
   NativeActionOptions,
   NativeObservationLike,
   ObserveCallOptions,
-  Point,
   ScrollSpec,
   Snapshot,
   Target,
@@ -40,38 +39,25 @@ interface DriverLike {
   uniffiDestroy?(): void;
 }
 
-// macOS suspends AX trees of minimized/occluded windows. Background-first:
-// wake Chromium-family AX exposure at runtime (no focus change) instead of
-// activating the app. Bounded spawn; cached per pid so polling loops do not
-// respawn osascript every snapshot.
-const WAKE_BUDGET_MS = 2_000;
+// Cua Driver 0.62.1 capture admission failures occur before native dispatch.
+const CAPTURE_REFUSALS = new Set([
+  "capture_action_refused",
+  "capture_binding_failed",
+  "capture_coordinate_invalid",
+  "capture_expired",
+  "capture_frame_mismatch",
+  "capture_generation_mismatch",
+  "capture_id_invalid",
+  "capture_not_found",
+  "capture_target_mismatch"
+]);
 
-function wakeAxOnce(
-  pid: number,
-  seen: Set<number>,
-  callOptions?: ObserveCallOptions
-): void {
-  if (seen.has(pid)) return;
-  if (callOptions?.signal?.aborted) {
-    throw new ComputerError("aborted", "the observation was aborted");
-  }
-  seen.add(pid);
-  const jxa = [
-    "ObjC.import('ApplicationServices');",
-    `const app = $.AXUIElementCreateApplication(${pid});`,
-    "$.AXUIElementSetAttributeValue(app, 'AXManualAccessibility', true);",
-    "$.AXUIElementSetAttributeValue(app, 'AXEnhancedUserInterface', true);",
-    "'ok';"
-  ].join("\n");
-  const remaining = callOptions?.deadlineAt === undefined
-    ? WAKE_BUDGET_MS
-    : Math.min(WAKE_BUDGET_MS, Math.max(1, callOptions.deadlineAt - Date.now()));
-  spawnSync("osascript", ["-l", "JavaScript", "-e", jxa], { stdio: "ignore", timeout: remaining });
+function assertObservationActive(callOptions?: ObserveCallOptions): void {
   if (callOptions?.signal?.aborted) {
     throw new ComputerError("aborted", "the observation was aborted");
   }
   if (callOptions?.deadlineAt !== undefined && Date.now() >= callOptions.deadlineAt) {
-    throw new ComputerError("command_timeout", "the observation budget expired while preparing accessibility data");
+    throw new ComputerError("command_timeout", "the observation budget expired");
   }
 }
 
@@ -104,6 +90,9 @@ async function callWindowTool(
   const body = JSON.stringify({ ...fields, delivery_mode: "background", ...actionFields(options) });
   const identity = `"target":{"kind":"window",${windowIdentity(target)}}`;
   const result = await driver.callTool(name, `{${identity},${body.slice(1)}`);
+  if (typeof fields.capture_id === "string" && result.isError && CAPTURE_REFUSALS.has(result.errorCode ?? "")) {
+    throw new ComputerError("stale_observation", "Cua Driver refused the screenshot binding. Observe again.", "not_delivered");
+  }
   // Typed click raises DriverError.Tool on failure. Its generic fast route
   // must keep the same conservative delivery verdict if action metadata is
   // missing: an arbitrary tool error does not prove input was never sent.
@@ -114,8 +103,7 @@ async function callWindowTool(
   return result;
 }
 
-export function makeBackend(sdk: Sdk, driver: DriverLike, prepareAccessibility = wakeAxOnce): Backend {
-  const woken = new Set<number>();
+export function makeBackend(sdk: Sdk, driver: DriverLike): Backend {
   const windowTarget = (target: Target) =>
     new sdk.ActionTarget.Window({ pid: target.pid, windowId: target.windowId });
 
@@ -126,7 +114,6 @@ export function makeBackend(sdk: Sdk, driver: DriverLike, prepareAccessibility =
     maxDimension?: number,
     callOptions?: ObserveCallOptions
   ) => {
-    prepareAccessibility(target.pid, woken, callOptions);
     const fields = JSON.stringify({
       include_accessibility_tree: accessibility,
       include_screenshot: screenshot,
@@ -155,7 +142,6 @@ export function makeBackend(sdk: Sdk, driver: DriverLike, prepareAccessibility =
     },
 
     async windows(pid: number, onScreenOnly = false): Promise<WindowRef[]> {
-      prepareAccessibility(pid, woken);
       const res = await driver.listWindows(sdk.ListWindowsInput.new({ pid, onScreenOnly }) as never);
       return (res.windows ?? [])
         .filter((w) => w.pid === pid)
@@ -194,33 +180,21 @@ export function makeBackend(sdk: Sdk, driver: DriverLike, prepareAccessibility =
           "observe requires at least one channel (accessibility or screenshot)"
         );
       }
+      assertObservationActive(callOptions);
       const state = await readWindow(target, options.accessibility, options.screenshot, options.maxDimension, callOptions);
-      if (callOptions?.signal?.aborted) {
-        throw new ComputerError("aborted", "the observation was aborted");
-      }
-      if (callOptions?.deadlineAt !== undefined && Date.now() >= callOptions.deadlineAt) {
-        throw new ComputerError("command_timeout", "the observation budget expired");
-      }
+      assertObservationActive(callOptions);
       return state as unknown as NativeObservationLike;
     },
 
-    // Window-local PIXEL coordinates (screenshot space, top-left origin) —
-    // the unit verified by the A1 probe. The session layer maps/validates
-    // observation coordinates into this space before calling.
-    async clickPoint(target: Target, point: Point, options?: NativeActionOptions): Promise<ToolResultLike> {
-      if (options?.postActionWait === "none") {
-        return callWindowTool(driver, "click", target, { x: point.x, y: point.y, button: "left", count: 1 }, options);
+    async clickPoint(target: Target, point: NativeClickPoint, options?: NativeActionOptions): Promise<ToolResultLike> {
+      if (!point.captureId) {
+        throw new ComputerError("stale_observation", "Cua Driver returned no screenshot binding. Observe again.", "not_delivered");
       }
-      const result = await driver.click(
-        sdk.ClickInput.new({
-          target: windowTarget(target),
-          position: new sdk.ClickPosition.Coordinates({ x: point.x, y: point.y }),
-          deliveryMode: sdk.InputDeliveryMode.Background,
-          button: sdk.ClickButton.Left,
-          count: 1
-        }) as never
+      return callWindowTool(
+        driver, "click", target,
+        { x: point.x, y: point.y, capture_id: point.captureId, button: "left", count: 1 },
+        options
       );
-      return (result ?? { isError: false }) as ToolResultLike;
     },
 
     async clickToken(target: Target, token: string, options?: NativeActionOptions): Promise<ToolResultLike> {

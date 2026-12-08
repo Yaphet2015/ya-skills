@@ -66,7 +66,7 @@ yk pbench capture --source codex --session-id SESSION --yes   # 运行一个领�
 | **produce** | 轻量流程：subagents 使用 brainstorming、grill-with-docs 规划 → 独立挑战 → 每部分实现后 simplify → 测试。规划代理与 Main 讨论技术选择，遵循 SOLID、DRY、KISS、YAGNI、SSOT；体验行为选择由 Main 咨询用户。需要宿主已安装这些 Skill。 | `yk install produce` |
 | **bankai** | 显式启动或恢复任意 Git 仓库的任务，保存执行证据并支持中断恢复。自带完整执行器和恢复脚本；显式启动时登记当前仓库。 | `yk install bankai` |
 | **stage** | 只读查看任务、会话和审查状态；自动附带同级目录中确认属于同项目的仓库。 | `yk install stage` |
-| **computer-use** | 浏览器和 Electron 页面优先走 DOM/CDP。macOS arm64 原生窗口使用 `yk computer-use`，Windows 原生窗口使用微软 WinApp CLI。 | macOS 运行 `yk install computer-use`，[Windows 安装说明](docs/computer-use.md#windows-native-route) |
+| **computer-use** | 浏览器和 Electron 页面优先走 DOM/CDP。macOS arm64 原生窗口使用 `yk computer-use`，Windows 原生窗口直接使用 Cua Driver。 | macOS 运行 `yk install computer-use`，[Windows 安装说明](docs/computer-use.md#windows-native-route) |
 | **eli5** | 当读者完全不懂这个主题来解释：用 HTML artifact，大图、少字。 | `yk install eli5` |
 | **eli10** | 用原始颗粒度解释诊断、根因或架构：每句话都落到读者已知的事实上，不落地术语。遇到「为什么会这样」或用户反馈「看不懂 / 太费劲」时触发。 | `yk install eli10` |
 | **show-me** | 用简短 Markdown、草图和证据解释问题与代码改动。需要 HTML 时，从宿主技能清单找到独立安装的 archify。保留未提交改动、测试证据、报告归档和预览交付。Youkai HTML 预览上限为 30 MiB。 | `yk install show-me` |

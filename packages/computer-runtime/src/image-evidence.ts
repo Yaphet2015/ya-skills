@@ -4,7 +4,7 @@
 // requested coordinate, and bound unrelated global drift. Decode failures
 // always return false so malformed/unsupported evidence cannot authorize input.
 
-import { closeSync, openSync, readFileSync, readSync } from "node:fs";
+import { closeSync, openSync, readSync } from "node:fs";
 import { PNG } from "pngjs";
 
 interface DecodedPng {
@@ -88,8 +88,7 @@ export function readPngDimensions(path: string, expected?: { width: number; heig
   return { width, height };
 }
 
-function decode(path: string, expected?: { width: number; height: number }): DecodedPng {
-  const bytes = readFileSync(path);
+function decode(bytes: Buffer, expected?: { width: number; height: number }): DecodedPng {
   assertHeaderBounded(bytes);
   const decoded = PNG.sync.read(bytes, { checkCRC: true });
   if (
@@ -124,8 +123,8 @@ function pixelDiffers(reference: DecodedPng, current: DecodedPng, x: number, y: 
  * whole-frame change bound. This proves bounded visual stability only; it does
  * not claim that pixels alone identify the semantic UI control. */
 export function matchesBoundedPngEvidence(
-  referencePath: string,
-  currentPath: string,
+  referenceBytes: Buffer,
+  currentBytes: Buffer,
   point: EvidencePoint,
   geometry: EvidenceGeometry
 ): boolean {
@@ -138,8 +137,8 @@ export function matchesBoundedPngEvidence(
       geometry.sourceWidth <= 0 || geometry.sourceHeight <= 0 ||
       point.x < 0 || point.y < 0 || point.x >= geometry.sentWidth || point.y >= geometry.sentHeight
     ) return false;
-    const reference = decode(referencePath, { width: geometry.sourceWidth, height: geometry.sourceHeight });
-    const current = decode(currentPath, { width: geometry.sourceWidth, height: geometry.sourceHeight });
+    const reference = decode(referenceBytes, { width: geometry.sourceWidth, height: geometry.sourceHeight });
+    const current = decode(currentBytes, { width: geometry.sourceWidth, height: geometry.sourceHeight });
     if (reference.width !== current.width || reference.height !== current.height) return false;
 
     // Map the model-visible sent-image coordinate into decoded pixel space.
@@ -186,9 +185,9 @@ export function matchesBoundedPngEvidence(
 
 /** Validate a screenshot artifact without exposing decoder errors to the
  * evidence path. This keeps the exact-hash fast path fail-closed too. */
-export function isSupportedPng(path: string, expected?: { width: number; height: number }): boolean {
+export function isSupportedPng(bytes: Buffer, expected?: { width: number; height: number }): boolean {
   try {
-    decode(path, expected);
+    decode(bytes, expected);
     return true;
   } catch {
     return false;

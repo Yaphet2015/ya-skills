@@ -5,7 +5,6 @@
 // and the batch never auto-replays.
 
 import type {
-  ActionReceipt,
   BatchAction,
   BatchRequest,
   BatchResult,
@@ -15,7 +14,7 @@ import type {
   Selector,
   Target
 } from "./types.js";
-import { completeFinalObservation } from "./request-execution.js";
+import { executeRequest } from "./request-execution.js";
 import { executeStep } from "./step-execution.js";
 
 export const DEFAULT_MAX_ACTIONS = 5;
@@ -257,6 +256,7 @@ export function validateBatch(value: unknown): BatchRequest {
 }
 
 export interface BatchDeps {
+  deadlineAt?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 }
@@ -272,52 +272,22 @@ export async function runBatch(
   deps: BatchDeps = {}
 ): Promise<BatchResult> {
   const now = deps.now ?? Date.now;
-  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const deadline = now() + (request.timeoutMs ?? DEFAULT_BATCH_TIMEOUT_MS);
-  const steps: ActionReceipt[] = [];
-  const fillNotRun = (from: number): void => {
-    for (let i = from; i < request.actions.length; i++) {
-      steps[i] = { index: i, kind: request.actions[i]!.kind, status: "not_run" };
-    }
-  };
-
-  for (let i = 0; i < request.actions.length; i++) {
-    const action = request.actions[i]!;
-    if (signal?.aborted) {
-      fillNotRun(i);
-      return { status: "interrupted", steps };
-    }
-    if (now() >= deadline) {
-      steps[i] = {
-        index: i,
-        kind: action.kind,
-        status: "not_run",
-        error: { code: "batch_deadline", message: "batch timeout budget exhausted" }
-      };
-      fillNotRun(i + 1);
-      return { status: "interrupted", steps };
-    }
-    const execution = await executeStep(computer, target, action, {
-      deadlineAt: deadline,
-      signal,
-      index: i,
-      sleep,
-      now
-    });
-    steps[i] = execution.receipt;
-    if (execution.receipt.status !== "delivered" &&
-        execution.receipt.status !== "satisfied") {
-      fillNotRun(i + 1);
-      return { status: execution.status, steps };
-    }
-  }
-
-  if (request.observe === undefined) return { status: "completed", steps };
-  return completeFinalObservation(steps, {
+  return executeRequest({
     profile: "runtime",
-    options: request.observe,
-    deadlineAt: deadline,
+    request,
+    deadlineAt: deps.deadlineAt ?? now() + (request.timeoutMs ?? DEFAULT_BATCH_TIMEOUT_MS),
+    now,
     signal,
+    boundary: () => signal?.aborted
+      ? { code: "request_cancelled", message: "the batch was cancelled before dispatch" }
+      : null,
+    dispatch: (action, context) => executeStep(computer, target, action, {
+      deadlineAt: context.deadlineAt,
+      signal: context.signal,
+      index: context.index,
+      sleep: deps.sleep,
+      now
+    }),
     observe: (options, context) => computer.observe(target, options, context),
   });
 }

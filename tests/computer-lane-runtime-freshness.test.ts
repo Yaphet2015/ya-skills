@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSessionWithBackend } from "../packages/computer-runtime/src/session.js";
@@ -43,10 +43,11 @@ describe("runtime lane same-epoch freshness", () => {
               calls.push("observe");
               // Every frame is produced by this live session with identical
               // target geometry and bytes; no hand-seeded epoch is used.
-              return raw;
+              return { ...raw, captureId: calls.length === 1 ? "original" : "fresh" };
             },
-            clickPoint: async () => {
+            clickPoint: async (_target, point) => {
               calls.push("clickPoint");
+              expect(point).toEqual({ x: 640, y: 400, captureId: "fresh" });
               clicks += 1;
               return { isError: false };
             }
@@ -56,13 +57,16 @@ describe("runtime lane same-epoch freshness", () => {
       );
       const observation = await session.computer.observe(FIXTURE_TARGET, { mode: "both" });
       expect(observation.epoch).toBeTruthy();
+      const publishedArtifacts = await readdir(artifacts);
+      const geometry = observation.image.geometry!;
       await session.computer.clickPoint(FIXTURE_TARGET, {
         observationId: observation.id,
-        x: 640,
-        y: 400
+        x: geometry.sentWidth / 2,
+        y: geometry.sentHeight / 2
       });
       expect(calls).toEqual(["observe", "observe", "clickPoint"]);
       expect(clicks).toBe(1);
+      expect(await readdir(artifacts)).toEqual(publishedArtifacts);
       await session.close();
     } finally {
       await rm(storeRoot, { recursive: true, force: true });

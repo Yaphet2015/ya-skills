@@ -316,6 +316,17 @@ describe("runBatch (serial execution with partial receipts)", () => {
     expect(result.steps[0]!.status).toBe("not_run");
   });
 
+  test("the final read uses the same clock and deadline as the actions", async () => {
+    const computer = fakeComputer();
+    const result = await runBatch(computer, target, {
+      actions: [{ kind: "key", key: "A" }],
+      observe: { mode: "ax" }
+    }, undefined, { now: () => 100 });
+    expect(result.steps.map(step => step.status)).toEqual(["delivered"]);
+    expect(computer.observeCount).toBe(1);
+    expect(result.status).toBe("completed");
+  });
+
   test("click_point steps flow through computer.clickPoint", async () => {
     const points: unknown[] = [];
     const computer = fakeComputer({

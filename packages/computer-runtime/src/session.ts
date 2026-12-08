@@ -6,9 +6,9 @@ import { randomUUID } from "node:crypto";
 import type {
   ActionResult,
   InputAddress,
+  NativeClickPoint,
   NativeInputAddress,
   NativeActionOptions,
-  Point,
   AxElement,
   AxValueResult,
   Backend,
@@ -29,13 +29,12 @@ import type {
 } from "./types.js";
 import { clickUnique, waitForElements } from "./actions.js";
 import { projectObservation } from "./observe.js";
-import { persistObservationImage } from "./artifacts.js";
+import { persistObservationImage, readObservationImage } from "./artifacts.js";
 import { DEFAULT_MAX_DIMENSION, DEFAULT_MAX_PIXELS, validateImageBudget } from "./screenshot.js";
 import { readPngDimensions } from "./image-evidence.js";
 import { mapImagePointToDriverPixels } from "./coordinates.js";
 import {
   frameMatchesObservation,
-  pngSha256,
   ProcessCleanupError,
   resizeScreenshot,
   type ObservationStore,
@@ -647,7 +646,7 @@ class SessionImpl implements ComputerSession {
     kind: "click_point" | "type" | "key",
     target: Target,
     point: PointClick,
-    dispatch: (backend: Backend, point: Point, options?: NativeActionOptions) => Promise<ToolResultLike>
+    dispatch: (backend: Backend, point: NativeClickPoint, options?: NativeActionOptions) => Promise<ToolResultLike>
   ): Promise<ActionResult | void> {
     const store = this.options.observationStore;
     if (!store) {
@@ -691,14 +690,18 @@ class SessionImpl implements ComputerSession {
         "the current frame title differs from the observation — observe again"
       );
     }
-    const freshPath = persistObservationImage(fresh, this.options.artifactsDir);
+    let freshBytes: Buffer | undefined;
+    try {
+      freshBytes = readObservationImage(fresh);
+    } catch {
+      throw new ComputerError("stale_observation", "the current frame could not be read. Observe again.");
+    }
     if (
-      freshPath === undefined ||
+      freshBytes === undefined ||
       fresh.windowBounds === undefined ||
       !frameMatchesObservation(observation, {
         windowBounds: fresh.windowBounds,
-        pngHash: pngSha256(freshPath),
-        pngPath: freshPath,
+        pngBytes: freshBytes,
         point: { x: point.x, y: point.y }
       })
     ) {
@@ -711,12 +714,15 @@ class SessionImpl implements ComputerSession {
     if (observation.image.status !== "usable" || !geometry) {
       throw new ComputerError("stale_observation", "observation has no usable image geometry");
     }
-    const driverPoint = mapImagePointToDriverPixels({ x: point.x, y: point.y }, geometry);
+    const driverPoint: NativeClickPoint | null = mapImagePointToDriverPixels({ x: point.x, y: point.y }, geometry);
     if (driverPoint === null) {
       throw new ComputerError(
         "invalid_point",
         `point (${point.x}, ${point.y}) is outside the observation image (${geometry.sentWidth}x${geometry.sentHeight})`
       );
+    }
+    if (kind === "click_point" && fresh.captureId !== undefined) {
+      driverPoint.captureId = fresh.captureId;
     }
     const expectedRevisionAtDispatch = observation.revision + 1;
     return this.action(
@@ -776,11 +782,15 @@ class SessionImpl implements ComputerSession {
     // before each native dispatch so cancellation stops undispatched actions.
     const previousDeadline = this.batchDeadlineAt;
     const previousSignal = this.batchSignal;
-    const deadline = Date.now() + (validated.timeoutMs ?? DEFAULT_BATCH_TIMEOUT_MS);
-    this.batchDeadlineAt = previousDeadline === null ? deadline : Math.min(previousDeadline, deadline);
+    const deadlineAt = Math.min(
+      Date.now() + (validated.timeoutMs ?? DEFAULT_BATCH_TIMEOUT_MS),
+      previousDeadline ?? Infinity,
+      this.options.deadlineAt ?? Infinity
+    );
+    this.batchDeadlineAt = deadlineAt;
     this.batchSignal = signal ?? this.options.signal ?? null;
     try {
-      return await runBatch(this.computer, target, validated, signal ?? this.options.signal);
+      return await runBatch(this.computer, target, validated, signal ?? this.options.signal, { deadlineAt });
     } finally {
       this.batchDeadlineAt = previousDeadline;
       this.batchSignal = previousSignal;

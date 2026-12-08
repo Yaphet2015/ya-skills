@@ -118,8 +118,11 @@ function bigintReplacer(_key: string, value: unknown): unknown {
 }
 
 export function pngSha256(path: string): string {
-  const data = readFileSync(path);
-  return createHash("sha256").update(data).digest("hex");
+  return hashPng(readFileSync(path));
+}
+
+function hashPng(bytes: Buffer): string {
+  return createHash("sha256").update(bytes).digest("hex");
 }
 
 /** Fresh-frame comparison for cross-command visual clicks (A4): geometry must
@@ -131,12 +134,12 @@ export function frameMatchesObservation(
   observation: Observation,
   current: {
     windowBounds: ImageGeometry["windowBounds"];
-    pngHash: string;
-    /** Persisted fresh frame. Required when the PNG hash differs. */
-    pngPath?: string;
     /** Point in the observation's sent-image pixel coordinate space. */
     point?: Point;
-  }
+  } & (
+    | { pngBytes: Buffer; pngHash?: never; pngPath?: never }
+    | { pngHash: string; pngPath?: string; pngBytes?: never }
+  )
 ): boolean {
   const geometry = observation.image.geometry;
   if (!geometry) return false;
@@ -147,37 +150,29 @@ export function frameMatchesObservation(
   ) {
     return false;
   }
-  if (observation.image.originalPath === undefined) return false;
+  const referencePath = observation.image.originalPath;
+  if (referencePath === undefined) return false;
   try {
-    const stats = statSync(observation.image.originalPath);
-    if (!stats.isFile()) return false;
-    const originalHash = pngSha256(observation.image.originalPath);
-    if (originalHash === current.pngHash) {
-      // A hash match is still required to decode as a supported PNG. This
-      // prevents malformed or unsupported fixtures from becoming click
-      // credentials through the exact-match fast path.
-      if (current.pngPath !== undefined) {
-        const freshStats = statSync(current.pngPath);
-        if (!freshStats.isFile() || pngSha256(current.pngPath) !== current.pngHash) return false;
-        return isSupportedPng(current.pngPath, {
-          width: geometry.sourceWidth,
-          height: geometry.sourceHeight
-        });
-      }
-      return isSupportedPng(observation.image.originalPath, {
+    if (!statSync(referencePath).isFile()) return false;
+    const reference = readFileSync(referencePath);
+    let fresh = current.pngBytes;
+    if (current.pngPath !== undefined) {
+      if (!statSync(current.pngPath).isFile()) return false;
+      fresh = readFileSync(current.pngPath);
+      if (hashPng(fresh) !== current.pngHash) return false;
+    }
+    const identical = fresh === undefined ? hashPng(reference) === current.pngHash : fresh.equals(reference);
+    if (identical) {
+      // Byte equality alone does not make malformed PNG data valid evidence.
+      return isSupportedPng(reference, {
         width: geometry.sourceWidth,
         height: geometry.sourceHeight
       });
     }
-    // Older direct callers that only provide a hash cannot safely prove which
-    // pixels changed. Keep that API fail-closed; the session path always
-    // supplies the fresh artifact and click coordinate.
-    if (current.pngPath === undefined || current.point === undefined) return false;
-    const freshStats = statSync(current.pngPath);
-    if (!freshStats.isFile() || pngSha256(current.pngPath) !== current.pngHash) return false;
+    if (fresh === undefined || current.point === undefined) return false;
     return matchesBoundedPngEvidence(
-      observation.image.originalPath,
-      current.pngPath,
+      reference,
+      fresh,
       current.point,
       {
         sentWidth: geometry.sentWidth,

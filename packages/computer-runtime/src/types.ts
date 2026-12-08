@@ -99,6 +99,11 @@ export type InputAddress = { elementToken: string; point?: never } | { point: Po
 /** Coordinates have already passed observation validation and scaling. */
 export type NativeInputAddress = { elementToken: string; point?: never } | { point: Point; elementToken?: never };
 
+/** Coordinates in the freshly validated PNG, with its driver-local binding. */
+export interface NativeClickPoint extends Point {
+  captureId?: string;
+}
+
 /** Native reporting policy for locally orchestrated steps, not delivery or
  * application readiness. Omission preserves the driver's normal wait. */
 export interface NativeActionOptions {
@@ -275,7 +280,7 @@ export interface Backend {
     callOptions?: ObserveCallOptions
   ): Promise<NativeObservationLike>;
   clickToken(target: Target, token: string, options?: NativeActionOptions): Promise<ToolResultLike>;
-  clickPoint(target: Target, point: Point, options?: NativeActionOptions): Promise<ToolResultLike>;
+  clickPoint(target: Target, point: NativeClickPoint, options?: NativeActionOptions): Promise<ToolResultLike>;
   /** Optional so test or older backends fail closed before native dispatch. */
   setValue?(target: Target, elementToken: string, value: string, options?: NativeActionOptions): Promise<ToolResultLike>;
   type(target: Target, text: string, input?: NativeInputAddress, options?: NativeActionOptions): Promise<ToolResultLike>;
@@ -301,6 +306,7 @@ export interface NativeObservationLike {
   pid: number;
   windowId: bigint;
   snapshotId?: string;
+  captureId?: string;
   appName?: string;
   windowTitle?: string;
   elements?: unknown;

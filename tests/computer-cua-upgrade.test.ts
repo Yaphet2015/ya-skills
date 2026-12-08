@@ -107,7 +107,7 @@ describe("Cua generic native contract", () => {
         return { isError: true, errorCode: "native_timeout" };
       },
       metadata: async () => ({}), endSession: async () => undefined, shutdown: async () => undefined
-    } as never, () => undefined);
+    } as never);
     const session = createSessionWithBackend({ load: async () => ({}), create: async () => backend });
     try {
       const result = await session.computer.batch(FIXTURE_TARGET, {
@@ -134,7 +134,7 @@ describe("Cua generic native contract", () => {
     const target = { pid: 42, windowId: 9007199254740993n };
     const options = { postActionWait: "none" } as const;
     await backend.clickToken(target, "fresh:1", options);
-    await backend.clickPoint(target, { x: 12, y: 34 }, options);
+    await backend.clickPoint(target, { x: 12, y: 34, captureId: "capture-fresh" }, options);
     await backend.type(target, 'quoted "text"', { elementToken: "fresh:1" }, options);
     await backend.key(target, "Return", undefined, { elementToken: "fresh:1" }, options);
     await backend.scroll(target, { direction: "down", amount: 2, x: 10, y: 20 }, options);
@@ -148,6 +148,25 @@ describe("Cua generic native contract", () => {
       }
     }
     expect(JSON.parse(calls[5]!.body)).toEqual({ pid: 42, element_token: "fresh:1", value: "AX only", post_action_wait: "none" });
+    expect(JSON.parse(calls[1]!.body)).toMatchObject({ x: 12, y: 34, capture_id: "capture-fresh" });
+  });
+
+  test("a capture refusal never falls back to a raw coordinate click", async () => {
+    const calls: string[] = [];
+    const backend = makeBackend({} as never, {
+      callTool: async (_name: string, args: string) => {
+        calls.push(args);
+        return { isError: true, errorCode: "capture_not_found", structuredJson: '{"code":"capture_not_found","effect":"refused"}' };
+      }
+    } as never);
+    await expect(backend.clickPoint(FIXTURE_TARGET, { x: 12, y: 34 }))
+      .rejects.toMatchObject({ code: "stale_observation", actionOutcome: "not_delivered" });
+    expect(calls).toHaveLength(0);
+    await expect(backend.clickPoint(FIXTURE_TARGET, { x: 12, y: 34, captureId: "consumed" }))
+      .rejects.toMatchObject({ code: "stale_observation", actionOutcome: "not_delivered" });
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0]!)).toMatchObject({ capture_id: "consumed" });
+    expect(JSON.parse(calls[0]!)).not.toHaveProperty("post_action_wait");
   });
 
   test("window reads preserve native identity, image metadata, bigint IDs and cancellation", async () => {
@@ -158,13 +177,14 @@ describe("Cua generic native contract", () => {
       callTool: async (_name: string, body: string, options: unknown) => {
         calls.push({ body, options });
         return {
-          structuredJson: nativeState(target).replace(/}$/, ',"screenshot_width":640,"screenshot_height":400,"screenshot_scale":2,"screenshot_frame_valid":true,"window_bounds":{"x":10,"y":20,"width":320,"height":200}}'),
+          structuredJson: nativeState(target).replace(/}$/, ',"capture_id":"cua-capture","screenshot_width":640,"screenshot_height":400,"screenshot_scale":2,"screenshot_frame_valid":true,"window_bounds":{"x":10,"y":20,"width":320,"height":200}}'),
           images: [{ mimeType: "image/png", dataBase64: "fixture-image" }]
         };
       }
-    } as never, () => undefined);
+    } as never);
     const raw = await backend.observe(target, { accessibility: true, screenshot: true }, { signal: controller.signal });
     expect(raw.windowId).toBe(target.windowId);
+    expect(raw.captureId).toBe("cua-capture");
     expect(raw.windowBounds).toEqual({ x: 10, y: 20, width: 320, height: 200 });
     expect(raw.images?.[0]?.dataBase64).toBe("fixture-image");
     expect(normalizeElements(raw.elements)[0]).toMatchObject({
@@ -174,6 +194,22 @@ describe("Cua generic native contract", () => {
     expect(calls[0]!.options).toEqual({ signal: controller.signal });
     expect(calls[0]!.body).toContain('"window_id":9007199254740993');
     expect(JSON.parse(calls[0]!.body)).toMatchObject({ full_output: true, screenshot_format: "png" });
+  });
+
+  test("an aborted or expired observation stays outside the native read", async () => {
+    let reads = 0;
+    const backend = makeBackend({} as never, {
+      callTool: async () => {
+        reads++;
+        return { structuredJson: nativeState() };
+      }
+    } as never);
+    const channels = { accessibility: true, screenshot: false };
+    await expect(backend.observe(FIXTURE_TARGET, channels, { signal: AbortSignal.abort() }))
+      .rejects.toMatchObject({ code: "aborted" });
+    await expect(backend.observe(FIXTURE_TARGET, channels, { deadlineAt: Date.now() - 1 }))
+      .rejects.toMatchObject({ code: "command_timeout" });
+    expect(reads).toBe(0);
   });
 
   test("malformed or mismatched native window results fail before publication", () => {
@@ -195,7 +231,7 @@ describe("Cua generic native contract", () => {
         return { structuredJson: JSON.stringify(actionResult) };
       },
       metadata: async () => ({}), endSession: async () => undefined, shutdown: async () => undefined
-    } as never, () => undefined);
+    } as never);
     const session = createSessionWithBackend({ load: async () => ({}), create: async () => backend });
     const dispatch = createExecDispatch({
       driverSupportsStep: true,

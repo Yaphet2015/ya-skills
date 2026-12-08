@@ -1,6 +1,6 @@
 {
   "name": "computer-use",
-  "description": "Inspect and operate browser and Electron pages via DOM/CDP first. Use macOS AX or Windows UI Automation for native windows, controls, and dialogs.",
+  "description": "Inspect browser and Electron pages via DOM/CDP first. Use yk on macOS and Cua Driver on Windows for native windows, controls, and dialogs.",
   "functions": [
     {"domain": "computer-use", "action": "doctor"},
     {"domain": "computer-use", "action": "apps"},

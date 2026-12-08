@@ -107,7 +107,7 @@ coverage separately from a real native chooser journey.
 
 A visible chooser is a native segment. Handle it with
 [macOS AX](native-orchestration.md#native-file-chooser-targets) or
-[Windows UIA](windows-uia.md#native-file-dialogs) under the shared desktop
+[Cua Driver on Windows](windows-uia.md#native-file-dialogs) under the shared desktop
 input rule, then return to the same CDP page.
 If that segment is blocked, continue independent page checks without
 claiming the chooser-dependent cases passed.

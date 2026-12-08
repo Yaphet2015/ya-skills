@@ -44,7 +44,7 @@ export function decodeWindowState(result: ToolResultLike, target: Target): Windo
     images: result.images ?? []
   };
   const fields = {
-    snapshot_id: "snapshotId", app_name: "appName", window_title: "windowTitle",
+    snapshot_id: "snapshotId", capture_id: "captureId", app_name: "appName", window_title: "windowTitle",
     degraded_reason: "degradedReason", truncation_reason: "truncationReason",
     screenshot_mime_type: "screenshotMimeType", screenshot_file_path: "screenshotFilePath"
   };

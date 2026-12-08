@@ -1,6 +1,6 @@
 ---
 name: computer-use
-description: Inspect and operate browser and Electron pages via DOM/CDP first. Use macOS AX or Windows UI Automation for native windows, controls, and dialogs.
+description: Inspect browser and Electron pages via DOM/CDP first. Use yk on macOS and Cua Driver on Windows for native windows, controls, and dialogs.
 ---
 
 # Computer-use
@@ -28,9 +28,10 @@ Choose the execution surface for the target:
   `act` when only one action is needed. Read the
   [native exec example](references/native-orchestration.md#prefer-exec-for-multi-step-flows)
   before writing the first native flow.
-- Native Windows: use `winapp ui` on the Windows host that owns the target
-  desktop. Run ordered commands in one local PowerShell segment when possible.
-  Follow the [Windows path](#native-windows-path).
+- Native Windows: use Cua Driver CLI or MCP on the Windows host that owns the
+  target desktop. Use `run_steps` for fixed actions and `run_script` for a
+  segment that needs branches or condition waits. Follow the
+  [Windows path](#native-windows-path).
 
 Execute UI actions in order; do not parallelize input on the same target.
 Check each result before dependent actions. Read fresh DOM or accessibility
@@ -136,11 +137,11 @@ step to an operation the user already requested.
 
 ## Native Windows path
 
-Start with `winapp ui --help` on Windows. Use `list-windows` to confirm the
-process and HWND, then `inspect -w` for fresh UIA selectors. Use `invoke`
-with an explicit UIA action or `set-value`, then verify the resulting state.
-The [Windows reference](references/windows-uia.md) covers setup, file dialogs,
-bounded waits, and screenshot and foreground behavior.
+Run `cua-driver doctor` on the target Windows desktop. Bind the exact PID and
+HWND from `list_windows`, then read `get_window_state` for fresh element tokens.
+Execute with background delivery and verify the expected window state. See
+[Windows Cua Driver](references/windows-uia.md) for PowerShell examples,
+native dialogs, and how to handle refusals and timeouts.
 
 ## Keep execution bounded
 

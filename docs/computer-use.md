@@ -16,10 +16,11 @@ Both operations have bounded time and output. The helper returns a target list o
 ## Windows native route
 
 Copy the full [`skills/computer-use`](../skills/computer-use/) directory into
-the Windows agent's skill directory. Install Microsoft WinApp CLI on that
-Windows machine, then use `winapp ui list-windows` to identify the window by
-process and HWND. Use `inspect -w` to find controls, then verify the result of
-each action through UI Automation. See the [Windows UI Automation guide](../skills/computer-use/references/windows-uia.md).
+the Windows agent's skill directory and install Cua Driver on that machine.
+The skill calls Cua Driver CLI or MCP directly. Identify the window with
+`list_windows`, read fresh element tokens with `get_window_state`, and use
+`run_steps` with `observe` to act and verify. See the
+[Windows Cua Driver guide](../skills/computer-use/references/windows-uia.md).
 
 ## Runtime reference
 
@@ -60,7 +61,7 @@ The agent-facing usage guide lives in the skill itself
 - The native `yk computer-use` commands require macOS arm64 and macOS 13+
   (driver requirement). On other platforms these commands return
   `unsupported_platform`.
-- The Cua Driver SDK (0.47.24) runs inside the `yk` Bun runtime for one-shot
+- The Cua Driver SDK runs inside the `yk` Bun runtime for one-shot
   commands. The adapter explicitly sets `embedded: true` to keep the driver
   in-process and bypass installed daemons. Persistent sessions manage one private
   driver worker themselves; users install no Node runtime, daemon, or extra
@@ -172,9 +173,11 @@ conditions. Screenshots used as coordinate evidence remain PNG.
   Input-validation failures print plain text + usage.
 - windowId values are decimal strings (they exceed `Number.MAX_SAFE_INTEGER`);
   pass them back verbatim.
-- Observations are single-use evidence for visual clicks: any delivered
-  input invalidates them (60s TTL, geometry + PNG-hash verification across
-  commands). `observationId` values are UUIDs.
+- Observations are single-use evidence for visual clicks. The original PNG
+  stays on disk for cross-command use. Before dispatch, yk checks the 60s
+  age limit and compares the window geometry and a fresh PNG in memory.
+  On macOS, the click carries the fresh PNG's one-use Cua Driver capture ID.
+  `observationId` remains the public UUID and any delivered input invalidates it.
 - Native SDK errors are `not_delivered` only when a structured code proves
   rejection before input dispatch. Unclassified `DriverError.Tool` failures and
   cancellation after dispatch are `unknown`; they stop further session input.

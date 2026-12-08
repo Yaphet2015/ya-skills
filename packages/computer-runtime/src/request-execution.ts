@@ -38,6 +38,8 @@ interface RequestExecutionPolicy {
   dispatchFailure: "throw" | "record_unknown";
   unknownErrorCode: string;
   boundaryErrors: "all" | "first" | "none";
+  omitCancellationBoundaryError?: boolean;
+  deadlineMessage?: string;
   tailFailure: "reason" | "none";
   checkAfterAction: boolean;
   finalObservation?: FinalObservationPolicy;
@@ -49,7 +51,10 @@ const POLICIES: Record<RequestExecutionProfile, RequestExecutionPolicy> = {
     unknownErrorCode: "action_failed",
     boundaryErrors: "first",
     tailFailure: "none",
-    checkAfterAction: false
+    checkAfterAction: false,
+    finalObservation: {
+      interruptCodes: ["command_timeout", "aborted", "request_cancelled"]
+    }
   },
   hosted: {
     dispatchFailure: "record_unknown",
@@ -83,11 +88,13 @@ const POLICIES: Record<RequestExecutionProfile, RequestExecutionPolicy> = {
     checkAfterAction: false
   },
   runtime: {
-    dispatchFailure: "record_unknown",
+    dispatchFailure: "throw",
     unknownErrorCode: "action_failed",
-    boundaryErrors: "all",
-    tailFailure: "reason",
-    checkAfterAction: true,
+    boundaryErrors: "first",
+    omitCancellationBoundaryError: true,
+    deadlineMessage: "batch timeout budget exhausted",
+    tailFailure: "none",
+    checkAfterAction: false,
     finalObservation: {
       interruptCodes: ["aborted", "request_cancelled"],
       cancellationCode: "request_cancelled",
@@ -99,6 +106,7 @@ const POLICIES: Record<RequestExecutionProfile, RequestExecutionPolicy> = {
 export interface RequestExecutionOptions extends RequestExecutionHooks {
   request: BatchRequest;
   deadlineAt: number;
+  now?: () => number;
   indexOffset?: number;
   boundary?: (stage: "before" | "after") => RequestFailure | null;
   beforeFinalObservation?: () => RequestFailure | null;
@@ -139,7 +147,7 @@ function failureForReceipt(receipt: ActionReceipt): RequestFailure {
 
 /** Shared serial request kernel for hosted, script, and standalone callers.
  *
- * The transport supplies one action dispatcher. This module owns the ordering
+ * The caller supplies one action dispatcher. This module owns the ordering
  * of boundary checks, durable start/finish hooks, receipts, not-run tails,
  * and the optional final observation. Storage and terminal request ownership
  * remain in the caller's request ledger.
@@ -148,6 +156,7 @@ export async function executeRequest(
   options: RequestExecutionOptions
 ): Promise<BatchResult> {
   const policy = POLICIES[options.profile];
+  const now = options.now ?? Date.now;
   const steps: ActionReceipt[] = [];
   const offset = options.indexOffset ?? 0;
   const record = async (receipt: ActionReceipt): Promise<void> => {
@@ -161,6 +170,7 @@ export async function executeRequest(
     for (let i = from; i < options.request.actions.length; i++) {
       const error =
         failure !== null &&
+        !(policy.omitCancellationBoundaryError && failure.code === "request_cancelled") &&
         (policy.boundaryErrors === "all" ||
           (policy.boundaryErrors === "first" && i === from))
           ? failure
@@ -175,12 +185,12 @@ export async function executeRequest(
   };
   const boundary = (stage: "before" | "after"): RequestFailure | null =>
     options.boundary?.(stage) ?? (
-      Date.now() >= options.deadlineAt
+      now() >= options.deadlineAt
         ? {
             code: "batch_deadline",
-            message: stage === "before"
+            message: policy.deadlineMessage ?? (stage === "before"
               ? "batch timeout budget exhausted before dispatch"
-              : "batch timeout budget exhausted after the action"
+              : "batch timeout budget exhausted after the action")
           }
         : null
     );
@@ -192,11 +202,13 @@ export async function executeRequest(
       await recordNotRun(localIndex, before);
       return { status: "interrupted", steps };
     }
-    await options.actionStarted?.(index, action.kind);
-    const afterStart = boundary("before");
-    if (afterStart !== null) {
-      await recordNotRun(localIndex, afterStart);
-      return { status: "interrupted", steps };
+    if (options.actionStarted !== undefined) {
+      await options.actionStarted(index, action.kind);
+      const afterStart = boundary("before");
+      if (afterStart !== null) {
+        await recordNotRun(localIndex, afterStart);
+        return { status: "interrupted", steps };
+      }
     }
 
     let dispatched: StepExecutionResult;
@@ -252,6 +264,7 @@ export async function executeRequest(
     return completeFinalObservation(steps, {
       options: options.request.observe,
       deadlineAt: options.deadlineAt,
+      now,
       signal: options.signal,
       before: options.beforeFinalObservation,
       observe: options.observe,
@@ -266,6 +279,7 @@ export interface FinalObservationOptions {
   profile: RequestExecutionProfile;
   options: ObserveOptions;
   deadlineAt: number;
+  now?: () => number;
   signal?: AbortSignal;
   before?: () => RequestFailure | null;
   observe(
@@ -281,8 +295,9 @@ export async function completeFinalObservation(
   options: FinalObservationOptions
 ): Promise<BatchResult> {
   const policy = POLICIES[options.profile].finalObservation;
+  const now = options.now ?? Date.now;
   const before = options.before?.() ??
-    (Date.now() >= options.deadlineAt
+    (now() >= options.deadlineAt
       ? {
           code: policy?.deadlineCode ?? "batch_deadline",
           message: "batch timeout budget exhausted before final observation"
@@ -307,7 +322,7 @@ export async function completeFinalObservation(
         }
       };
     }
-    if (Date.now() >= options.deadlineAt) {
+    if (now() >= options.deadlineAt) {
       return {
         status: "interrupted",
         steps,
@@ -321,9 +336,12 @@ export async function completeFinalObservation(
     return { status: "completed", steps, observation };
   } catch (error) {
     const code = error instanceof ComputerError ? error.code : undefined;
+    const expired = now() >= options.deadlineAt;
+    // Standalone batches report the native read error if the read itself failed.
+    const reportDeadline = expired && options.profile !== "standalone";
     const interrupted =
       options.signal?.aborted === true ||
-      Date.now() >= options.deadlineAt ||
+      expired ||
       (code !== undefined && policy?.interruptCodes?.includes(code) === true);
     return {
       status: interrupted ? "interrupted" : "completed",
@@ -331,12 +349,12 @@ export async function completeFinalObservation(
       observationError: {
         code: options.signal?.aborted
           ? policy?.cancellationCode ?? "request_cancelled"
-          : Date.now() >= options.deadlineAt
+          : reportDeadline
             ? policy?.deadlineCode ?? "batch_deadline"
             : code ?? "final_observe_failed",
         message: options.signal?.aborted
           ? "the batch was cancelled during final observation"
-          : Date.now() >= options.deadlineAt
+          : reportDeadline
             ? "batch timeout budget exhausted during final observation"
             : error instanceof Error ? error.message : String(error)
       }
