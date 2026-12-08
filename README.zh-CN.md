@@ -113,7 +113,13 @@ yk pbench capture --source codex --session-id SESSION --yes
 
 ## 安装
 
-### Homebrew（推荐，macOS arm64）
+### 独立安装包（macOS arm64 和 Windows x64）
+
+从 [GitHub Releases](https://github.com/Yaphet2015/ya-skills/releases/latest) 下载对应平台的压缩包，完整解压到可写目录，再把该目录加入 `PATH`。Windows 的可执行文件是 `yk.exe`。
+
+运行 `yk update` 会下载匹配的最新版，核对 GitHub 提供的 SHA-256 和二进制版本后再启用。更新后继续使用原目录里的命令。第一次使用自更新时，从独立安装包装起。
+
+### Homebrew（macOS arm64）
 
 ```sh
 brew tap Yaphet2015/tap
@@ -140,6 +146,7 @@ bun run build:binary:macos-arm64    # 产出编译好的 dist/yk 二进制
 - `-v`, `--version` —— 显示当前安装的 `yk` 版本。
 
 - `yk list` —— 列出本地目录中的 Skill。
+- `yk update` —— 从 GitHub Releases 更新独立安装包。
 - `yk install [skill...]` —— 把选中的 Skill 安装到当前仓库。
 - `yk install -g [skill...]` —— 把选中的 Skill 安装到用户级目标；也支持 `--global`。
 - `yk uninstall <skill...>` —— 从当前仓库已有的 Skill 目标中移除选中的 Skill。

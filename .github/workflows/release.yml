@@ -103,3 +103,10 @@ jobs:
               --title "${GITHUB_REF_NAME}" \
               --notes "Release ${GITHUB_REF_NAME}"
           fi
+
+  windows-x64:
+    needs: macos-arm64
+    uses: ./.github/workflows/windows-release.yml
+    with:
+      ref: ${{ github.sha }}
+      tag: ${{ github.ref_name }}

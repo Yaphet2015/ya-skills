@@ -2,11 +2,17 @@
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, isAbsolute } from "node:path";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   installSkills,
+  activeReleaseExecutable,
+  findPortableInstall,
   loadCatalog,
+  releaseTarget,
+  runActiveRelease,
   uninstallSkills,
+  updatePortableRelease,
   type FunctionCommand,
   type SkillCatalog
 } from "@ya-skills/core";
@@ -16,6 +22,13 @@ import { selectSkillsInteractively } from "./interactive.js";
 import { formatSkillLine, shouldColor, skillNameWidth } from "./skill-list.js";
 import { createCliFunctionRegistry } from "./function-registry.js";
 import packageJson from "../../../package.json" with { type: "json" };
+
+// Compile-time overrides used by the release tests for an older bootstrap.
+declare const YA_SKILLS_BUILD_VERSION: string | undefined;
+declare const YA_SKILLS_TEST_RELEASE_API: string | undefined;
+declare const YA_SKILLS_COMPILED: boolean | undefined;
+const version = typeof YA_SKILLS_BUILD_VERSION === "string" ? YA_SKILLS_BUILD_VERSION : packageJson.version;
+const compiled = typeof YA_SKILLS_COMPILED === "boolean" && YA_SKILLS_COMPILED;
 
 async function main(argv: string[]) {
   const [command, ...args] = argv;
@@ -46,6 +59,14 @@ async function main(argv: string[]) {
     );
   }
 
+  const target = compiled ? releaseTarget(process.platform, process.arch) : undefined;
+  const installation = target ? await findPortableInstall(process.execPath, version, target) : undefined;
+  const updatedExecutable = installation ? await activeReleaseExecutable(installation) : undefined;
+  if (updatedExecutable) {
+    process.exitCode = runActiveRelease(updatedExecutable, argv);
+    return;
+  }
+
   if (!command || isHelpFlag(command)) {
     printHelp(createCliFunctionRegistry().list());
     return;
@@ -53,6 +74,21 @@ async function main(argv: string[]) {
 
   if (isVersionFlag(command)) {
     printVersion();
+    return;
+  }
+
+  if (command === "update") {
+    if (args.length === 1 && isHelpFlag(args[0]!)) {
+      console.log("Usage:\n  yk update\n\nDownload and verify the latest standalone yk release.");
+      return;
+    }
+    if (args.length !== 0) throw new Error("yk update does not accept arguments");
+    if (!installation) {
+      throw new Error("yk update requires a standalone package from https://github.com/Yaphet2015/ya-skills/releases");
+    }
+    const api = typeof YA_SKILLS_TEST_RELEASE_API === "string" ? YA_SKILLS_TEST_RELEASE_API : undefined;
+    const updated = await updatePortableRelease(installation, api);
+    console.log(updated ? `Updated yk from ${version} to ${updated}.` : `yk ${version} is up to date.`);
     return;
   }
 
@@ -177,6 +213,7 @@ function catalogCandidates(): string[] {
   const envCatalogDir = process.env.YA_SKILLS_CATALOG_DIR?.trim();
   return [
     ...(envCatalogDir ? [envCatalogDir] : []),
+    ...(compiled ? [join(dirname(realpathSync(process.execPath)), "skills")] : []),
     join(here, "..", "..", "..", "skills"),
     join(process.cwd(), "skills")
   ];
@@ -196,6 +233,7 @@ Options:
 
 Commands:
   yk list
+  yk update
   yk install [options] [skill...]
   yk uninstall [options] <skill...>
   yk <domain> <action> [...args]
@@ -277,7 +315,7 @@ ${command.description}
 }
 
 function printVersion() {
-  console.log(packageJson.version);
+  console.log(version);
 }
 
 function isHelpFlag(value: string): boolean {

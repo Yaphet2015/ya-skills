@@ -149,7 +149,13 @@ yk pbench capture --source codex --session-id SESSION --yes
 
 ## Installation
 
-### Homebrew (recommended, macOS arm64)
+### Standalone packages (macOS arm64 and Windows x64)
+
+Download the archive for your platform from [GitHub Releases](https://github.com/Yaphet2015/ya-skills/releases/latest). Extract the entire archive into a writable folder and add that folder to `PATH`. On Windows the executable is `yk.exe`.
+
+Run `yk update` to download the latest matching archive. It checks GitHub's SHA-256 digest and the executable version before activating the package. Keep the original folder on `PATH` after updating. To start using self-updates, install from a standalone archive.
+
+### Homebrew (macOS arm64)
 
 ```sh
 brew tap Yaphet2015/tap
@@ -190,6 +196,7 @@ Global options:
 - `-v`, `--version` — show the installed `yk` version.
 
 - `yk list` — list skills in the local catalog.
+- `yk update` — update a standalone installation from GitHub Releases.
 - `yk install [skill...]` — install selected skills into the current repository. Without skill names on an interactive terminal, `yk` shows a checkbox picker over the catalog: arrow keys move, `space` toggles, `Enter` confirms the selection, a second `Enter` (Install) installs with dependencies; `Esc`/`Ctrl+C` cancels.
 - `yk install -g [skill...]` — install selected skills into user-level targets. `--global` is also supported.
 - `yk uninstall <skill...>` — remove selected skills from existing skill targets in the current repository.
@@ -270,6 +277,8 @@ Releases are automated with [Release Please](https://github.com/googleapis/relea
 4. The same workflow creates the GitHub Release and uploads:
    - `ya-skills-v<version>-macos-arm64.tar.gz`
    - `ya-skills-v<version>-macos-arm64.tar.gz.sha256`
+   - `ya-skills-v<version>-windows-x64.tar.gz` with `yk.exe`
+   - `ya-skills-v<version>-windows-x64.tar.gz.sha256`
 
 The asset upload runs in the Release Please workflow because tags created by the default `GITHUB_TOKEN` do not trigger other workflows. `.github/workflows/release.yml` remains available for manual `v*` tag pushes. The same workflow then updates [Yaphet2015/homebrew-tap](https://github.com/Yaphet2015/homebrew-tap) with the new release asset URL and sha256 via `scripts/update-ya-skills-formula.py`, which fails loudly if the tap formula ever loses the runtime-aware install block. Do not set formula `version`; Homebrew scans it from the GitHub release URL.
 

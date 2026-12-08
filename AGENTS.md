@@ -37,8 +37,8 @@
 - Do not use major-triggering Conventional Commit markers (`!` or `BREAKING CHANGE`) unless the user explicitly requests a major release.
 - Published install path is `brew tap Yaphet2015/tap && brew install ya-skills`.
 - The tap repository is `Yaphet2015/homebrew-tap`.
-- The release workflow publishes macOS arm64 assets named `ya-skills-v<version>-macos-arm64.tar.gz` plus `.sha256`.
-- Release tarballs must contain the compiled `yk` binary, the `skills/` catalog, and the `runtime/` sidecar. Release runners gate in this order: typecheck, default desktop-free tests, `package:release`, `YK_RELEASE_TESTS=1 bun test tests/computer-e2e-release.test.ts`, build, smoke.
+- GitHub Releases publish macOS arm64 and Windows x64 archives named `ya-skills-v<version>-<platform>.tar.gz` plus `.sha256`.
+- Both archives carry the compiled executable, `yk-release.json`, and the `skills/` catalog. The macOS archive also carries the native `runtime/` sidecar. macOS release runners gate in this order: typecheck, default desktop-free tests, `package:release`, `YK_RELEASE_TESTS=1 bun test tests/computer-e2e-release.test.ts`, build, smoke. Run `YK_UPDATE_RELEASE_TESTS=1 bun test tests/portable-update.test.ts` after packaging on both platforms.
 - Packaged installs rely on `YA_SKILLS_CATALOG_DIR` pointing to the installed catalog; keep this env override working before changing catalog lookup.
 - Keep `bun.lock` public-registry compatible for GitHub-hosted release runners.
 - After a release, update the Homebrew formula asset URL and sha256 in the tap. Do not set formula `version`; Homebrew scans it from the GitHub release URL.

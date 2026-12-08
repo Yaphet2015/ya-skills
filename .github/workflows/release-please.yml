@@ -149,3 +149,11 @@ jobs:
           git add Formula/ya-skills.rb
           git commit -m "ya-skills ${VERSION}"
           git push origin HEAD:main
+
+  upload-windows-x64-asset:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    uses: ./.github/workflows/windows-release.yml
+    with:
+      ref: ${{ needs.release-please.outputs.sha }}
+      tag: ${{ needs.release-please.outputs.tag_name }}

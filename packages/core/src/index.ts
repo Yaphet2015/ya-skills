@@ -6,3 +6,5 @@ export * from "./install.js";
 export * from "./targets.js";
 export * from "./types.js";
 export * from "./uninstall.js";
+
+export * from "./release-install.js";
