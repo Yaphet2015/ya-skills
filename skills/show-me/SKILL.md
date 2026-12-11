@@ -1,6 +1,6 @@
 ---
 name: show-me
-description: Explain topics and code changes with concise Markdown, focused sketches and evidence; use separately installed archify for HTML reports.
+description: Explain topics and code changes with concise Markdown, Mermaid diagrams and evidence. Use separately installed archify for HTML reports.
 ---
 
 # Show Me
@@ -31,25 +31,25 @@ If the question is already answered, stop. Apply this rule to Markdown and HTML.
 
 ## Choose the right amount of output
 
-- For a focused explanation, stay in chat. A compact sketch and a short explanation
-  are usually enough; invoking this skill does not require creating a file.
-- Use HTML when a diagram, comparison or real interaction makes the answer
-  easier to understand than a brief chat response, or when HTML is requested.
-  Asking for a report alone does not require HTML. All HTML reports and diagrams
-  use the installed `archify` skill. Read [HTML handoff and delivery](references/html-reports.md)
-  when creating one. For a PR or code-change report, also read
-  [change evidence](references/architecture-reports.md).
-- Use the requested format when the user specifies one. Apply the visual and
-  clarity principles that fit it rather than silently substituting HTML.
+- A format specified by the user or invoking workflow takes precedence.
+- When a diagram helps, prefer inline Mermaid for sequence, flow, and similar
+  diagrams. Use HTML if the host cannot render Mermaid, Mermaid cannot show the
+  relationships clearly, or the reader needs interaction. Fall back to a
+  plain-text sketch when both visual formats are unavailable or unsuitable.
+- Keep focused explanations in chat. A short answer may be enough on its own.
+  Asking for a report alone leaves the format open.
+- For HTML, use the installed `archify` skill and read
+  [HTML handoff and delivery](references/html-reports.md). For an HTML report on
+  a PR or code change, also read [change evidence](references/architecture-reports.md).
 
 ## Pick the form that answers the question
 
 | What needs to become clear                               | Useful form                                                                             |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Logic, an algorithm, or state transitions                | Pseudocode                                                                              |
-| Runtime execution and call order                         | Call tree                                                                               |
+| Runtime execution and call order                         | Mermaid sequence diagram for calls across participants, call tree for nested calls      |
 | UI composition or module ownership                       | Component tree or shallow file tree                                                     |
-| Communication or data flow between components            | Inline flow diagram, or interactive layered architecture and sequence views in a report |
+| Communication or data flow between components            | Mermaid flowchart, with HTML for interactive or layered views                            |
 | A change whose surrounding structure is already familiar | Focused diff                                                                            |
 | Alternatives and their practical differences             | Compact comparison matrix                                                               |
 | Dense relationships or interactive views                 | Focused HTML diagram or report                                                          |
@@ -76,7 +76,8 @@ finalizer.
 `show-me` owns the explanation's scope, brevity, change evidence and host delivery.
 Preserve explicit language, format and output requests during the handoff. Use the
 same verified facts in chat and HTML. If archify cannot be found, explain that it
-must be installed separately; finish with a useful chat explanation when possible.
+must be installed separately. Where possible, give the explanation in chat using
+Mermaid when suitable or a plain-text sketch when a diagram would help.
 `yk install show-me` installs this skill only. Archify's installation and upgrades
 are independent; its location is supplied by the host. The former HTML generator
 is archived in the ya-skills source repository at `archive/show-me-html/`;

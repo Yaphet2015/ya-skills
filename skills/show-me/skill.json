@@ -1,4 +1,4 @@
 {
   "name": "show-me",
-  "description": "Explain topics and code changes with concise Markdown, focused sketches and evidence; use separately installed archify for HTML reports."
+  "description": "Explain topics and code changes with concise Markdown, Mermaid diagrams and evidence. Use separately installed archify for HTML reports."
 }
