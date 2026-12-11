@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.10.0](https://github.com/Yaphet2015/ya-skills/compare/v2.9.1...v2.10.0) (2026-12-11)
+
+
+### Features
+
+* **show-me:** prefer inline Mermaid diagrams ([4c01ff7](https://github.com/Yaphet2015/ya-skills/commit/4c01ff75d8650b2d14f086b1fa36646d6a04c6e0))
+
+
+### Bug Fixes
+
+* **coding-recon:** trace state handoff effects ([15ed242](https://github.com/Yaphet2015/ya-skills/commit/15ed2426f12b39d0dbd803630c4dbca59847b8fa))
+
 ## [0.26.2](https://github.com/Yaphet2015/ya-skills/compare/v0.26.1...v0.26.2) (2026-09-28)
 
 
