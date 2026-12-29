@@ -7,8 +7,10 @@ description: Finer-grained explanation of a diagnosis or mechanism. Use after �
 
 ## Core Principle
 
-The user's limit is GRANULARITY, not format, not tone, not layout. Their own
-words: "这之前你的解释我就完全看不懂，非常费劲，而这个解释我看的非常清楚，
+**Prefer Mermaid (especially sequence diagrams) or interactive HTML. Use few words.**
+Show each causal step once. Skip prose that repeats the visual.
+
+Keep the steps small enough to follow. In the user's words: "这之前你的解释我就完全看不懂，非常费劲，而这个解释我看的非常清楚，
 是详细度、颗粒度的问题，而不是格式、排版、布局的问题。"
 
 Every sentence must bottom out at primitives the user already owns —
@@ -42,7 +44,7 @@ Full form for bug / root-cause / architecture explanations:
    database table, HTTP request) need no introduction. Assume nothing
    about the project itself.
 2. **The mechanism as a numbered story.** What the code intended, as small
-   steps in causal/temporal order. One plain sentence per step.
+   steps in causal/temporal order. Use one short label or sentence per step.
 3. **Where it breaks.** Exactly which step fails, stated plainly. No
    analogy dressing — the technical fact alone.
 4. **Why nobody noticed until now.** Which view shows what (memory vs DB,
@@ -54,7 +56,7 @@ Full form for bug / root-cause / architecture explanations:
    a plain verdict (无影响 / 这正是修复目标 / 行为恢复).
 8. **Honest leftovers.** What stays broken, and the condition for self-heal.
 
-For simpler questions, apply only the Granularity Rules below.
+For simpler questions, skip the full form. Keep the Core Principle and Granularity Rules.
 
 ## Granularity Rules
 
